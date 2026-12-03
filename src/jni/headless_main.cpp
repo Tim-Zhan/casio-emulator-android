@@ -272,37 +272,6 @@ int main(int argc, char **argv)
                 fprintf(stderr, "[dump] %s %05X..%05lX\n", path, a, a + len);
             }
         }
-        else if (strcmp(cmd, "hits") == 0)
-        {
-            /* Landmarks in the LCD driver, to see how far the ROM gets. */
-            struct Target { unsigned csr, pc; const char *name; bool seen; };
-            Target targets[] = {
-                {0x00, 0x636C, "reset"},
-                {0x02, 0x2F00E, "lcd_off_write"},
-                {0x00, 0x7CEC, "lcd_on"},
-                {0x02, 0x52B6, "lcd_on_gated"},
-                {0x02, 0x2FFA2, "lcd_mode3"},
-            };
-            long n = 0;
-            sscanf(line, "%*s %ld", &n);
-            for (long i = 0; i < n; ++i)
-            {
-                /* pc/csr before Tick() is the instruction about to run */
-                unsigned csr = emu->chipset.cpu.reg_csr.raw & 0xFF;
-                unsigned pc = emu->chipset.cpu.reg_pc.raw;
-                for (auto &t : targets)
-                    if (!t.seen && csr == t.csr && pc == t.pc)
-                    {
-                        t.seen = true;
-                        fprintf(stderr, "[hits] %s at tick %ld\n", t.name, i);
-                    }
-                if (i == 0 || i == 1)
-                    fprintf(stderr, "[hits] sample %ld %02X:%04X\n", i, csr, pc);
-                emu->Tick();
-            }
-            for (auto &t : targets)
-                if (!t.seen) fprintf(stderr, "[hits] %s never reached\n", t.name);
-        }
         else if (strcmp(cmd, "shot") == 0)
         {
             char path[400] = { 0 };
