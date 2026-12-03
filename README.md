@@ -20,17 +20,17 @@
 
 ## 下载与安装
 
-到 [Releases](../../releases) 页面下载 `CasioCalc-1.0.0.apk`（6.1 MB）。
+到 [Releases](../../releases) 页面下载 `CasioCalc-1.0.0.apk`（7.6 MB）。
 
 安装时系统会提示"未知来源应用"，允许即可（APK 使用自签名证书，未上架应用商店）。
 
 ```
 包名      com.zcl.casiocalc
 版本      1.0.0 (versionCode 1)
-体积      6.12 MB
+体积      7.61 MB
 ABI       arm64-v8a, armeabi-v7a, x86_64
 系统要求  Android 5.0 (API 21) 及以上
-SHA-256   d5894e936f4372634ca1daf72cb2b4fd2a0634b914c8997fb7fe082cc8f5b3f1
+SHA-256   6b394560bc31625b869f287b274a1ef34fe1d8609d76658c9f08bc91a2fbf240
 ```
 
 ## 使用方法
