@@ -134,7 +134,7 @@ ROM 的键盘扫描周期是固定的，按下时间过短会被扫描错过。�
 
 ## 相关项目
 
-- 电脑端卡西欧模拟器（Windows 双计算器同屏）：见本账号下的 **casio-emulator-desktop** 仓库
+- **[casio-emulator-desktop](https://github.com/Tim-Zhan/casio-emulator-desktop)** —— 电脑端卡西欧模拟器：Windows 上双计算器同屏，fx-991CN X 与 fx-991CN CW 左右并排同时可用
 
 ## 许可
 
