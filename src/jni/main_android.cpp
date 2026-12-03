@@ -110,6 +110,8 @@ namespace
 		int tabW[2] = { 1, 1 }, tabH[2] = { 1, 1 };
 		GLuint hintTex = 0;
 		int hintW = 1, hintH = 1;
+		GLuint loadTex = 0;
+		int loadW = 1, loadH = 1;
 
 		std::map<std::string, std::string> args;
 		std::unique_ptr<casioemu::Emulator> emu;
@@ -128,6 +130,11 @@ namespace
 		int downX = 0, downY = 0;
 		bool releasePending = false;
 		double releaseAt = 0;
+
+		/* a model switch is requested by the input callback and carried out by
+		 * the main loop, so no emulator is torn down underneath a handler */
+		int pendingModel = -1;
+		bool busy = false;
 
 		bool paused = false;
 		double hintUntil = 0;
@@ -229,6 +236,7 @@ namespace
 		for (int i = 0; i < 2; ++i)
 			if (a.tabTex[i]) { glDeleteTextures(1, &a.tabTex[i]); a.tabTex[i] = 0; }
 		if (a.hintTex) { glDeleteTextures(1, &a.hintTex); a.hintTex = 0; }
+		if (a.loadTex) { glDeleteTextures(1, &a.loadTex); a.loadTex = 0; }
 
 		if (a.dpy != EGL_NO_DISPLAY)
 		{
@@ -390,10 +398,21 @@ namespace
 		fclose(fp);
 	}
 
-	bool start_core(App &a, int idx)
+	/* Destroying an emulator means stopping its tick thread first. The thread
+	 * only leaves its loop once Shutdown() clears the running flag, and the
+	 * destructor joins it - so a plain delete would wait for a thread that
+	 * never stops, which is exactly what froze the app when switching model. */
+	void stop_core(App &a)
 	{
+		if (!a.emu) return;
+		a.emu->Shutdown();
 		a.emu.reset();
 		a.coreReady = false;
+	}
+
+	bool start_core(App &a, int idx)
+	{
+		stop_core(a);
 
 		ensure_model_files(a, idx);
 
@@ -413,8 +432,6 @@ namespace
 		 * and texture it asks SDL for are the software ones from the shim. */
 		a.emu.reset(new casioemu::Emulator(a.args, false));
 		a.coreReady = true;
-
-		a.imgW = 0; a.imgH = 0;
 
 		/* draws once immediately so the surface size is known before the first
 		 * frame request arrives; the picture is blank until the ROM boots */
@@ -483,16 +500,23 @@ namespace
 		           SDL_BUTTON_LEFT, release ? SDL_RELEASED : SDL_PRESSED);
 	}
 
-	void switch_model(App &a, int idx)
+	/* Called from the input callback: only records the request. Rebuilding the
+	 * core inside an event handler would stall input dispatch, so the work is
+	 * left to the main loop. */
+	void request_switch(App &a, int idx)
 	{
+		if (a.busy || a.pendingModel >= 0) return;
 		if (idx == a.model && a.coreReady) return;
-		LOGI("switch -> %s", kModelDir[idx]);
-		a.model = idx;
-		a.hintUntil = now_seconds() + 4.0;
-		save_setting(a);
+		a.pendingModel = idx;
+	}
 
-		a.imgW = 0; a.imgH = 0;
-		layout(a);
+	void apply_switch(App &a, int idx)
+	{
+		a.busy = true;
+		LOGI("switch -> %s", kModelDir[idx]);
+
+		a.model = idx;
+		save_setting(a);
 
 		if (!start_core(a, idx))
 			LOGE("model %s failed to start", kModelDir[idx]);
@@ -501,6 +525,9 @@ namespace
 			SDL_ShimSurfaceSize(&a.imgW, &a.imgH);
 			layout(a);
 		}
+
+		a.hintUntil = now_seconds() + 4.0;
+		a.busy = false;
 	}
 
 	int32_t on_input(android_app *app, AInputEvent *ev)
@@ -524,7 +551,7 @@ namespace
 			if (y < a->barH)
 			{
 				a->touching = false;
-				switch_model(*a, x < a->winW * 0.5f ? 0 : 1);
+				request_switch(*a, x < a->winW * 0.5f ? 0 : 1);
 			}
 			else
 			{
@@ -666,6 +693,31 @@ namespace
 		}
 	}
 
+	/* Present a plain "loading" frame before doing work that blocks this thread
+	 * (asset extraction on first launch, building an emulator on a switch), so
+	 * the phone shows something meaningful instead of the previous picture
+	 * sitting frozen. */
+	void draw_boot_screen(App &a)
+	{
+		glViewport(0, 0, a.winW, a.winH);
+		glDisable(GL_DEPTH_TEST);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+		glClearColor(0.055f, 0.066f, 0.086f, 1.0f);
+		glClear(GL_COLOR_BUFFER_BIT);
+
+		if (a.loadTex && a.loadW > 1)
+		{
+			float lh = a.winH * 0.055f;
+			float lw = lh * a.loadW / (float)a.loadH;
+			draw_quad(a, (a.winW - lw) * 0.5f, (a.winH - lh) * 0.5f, lw, lh,
+			          a.loadTex, 1.0f, 1.0f, 1.0f, 1.0f, false);
+		}
+
+		if (a.surface != EGL_NO_SURFACE)
+			eglSwapBuffers(a.dpy, a.surface);
+	}
+
 	/* ------------------------------------------------------------ lifecycle */
 
 	void on_cmd(android_app *app, int32_t cmd)
@@ -683,6 +735,8 @@ namespace
 							&a->tabW[i], &a->tabH[i]);
 				if (!a->hintTex)
 					a->hintTex = load_png_texture(*a, "ui/hint.png", &a->hintW, &a->hintH);
+				if (!a->loadTex)
+					a->loadTex = load_png_texture(*a, "ui/loading.png", &a->loadW, &a->loadH);
 				layout(*a);
 			}
 			break;
@@ -748,8 +802,10 @@ void android_main(struct android_app *state)
 					i == 0 ? "ui/tab_cnx.png" : "ui/tab_cncw.png",
 					&app.tabW[i], &app.tabH[i]);
 			app.hintTex = load_png_texture(app, "ui/hint.png", &app.hintW, &app.hintH);
+			app.loadTex = load_png_texture(app, "ui/loading.png", &app.loadW, &app.loadH);
 		}
 		layout(app);
+		draw_boot_screen(app);      /* first launch extracts ~1.3 MB of assets */
 		if (start_core(app, app.model))
 		{
 			SDL_ShimSurfaceSize(&app.imgW, &app.imgH);
@@ -769,6 +825,18 @@ void android_main(struct android_app *state)
 		}
 
 		if (state->destroyRequested) break;
+
+		/* a switch requested by the tab bar is carried out here, not inside the
+		 * input callback: stopping the old core and building the new one both
+		 * take long enough that the caller must not be blocked */
+		if (app.pendingModel >= 0)
+		{
+			int idx = app.pendingModel;
+			app.pendingModel = -1;
+			draw_boot_screen(app);
+			apply_switch(app, idx);
+			continue;
+		}
 
 		double now = now_seconds();
 
@@ -804,6 +872,6 @@ void android_main(struct android_app *state)
 		usleep(16000);
 	}
 
-	app.emu.reset();
+	stop_core(app);
 	egl_term(app);
 }

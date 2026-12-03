@@ -199,19 +199,25 @@ def patch_screen():
 
 
 def patch_screen_display():
-    """Re-applies the two LCD contrast fixes that ship in the Windows build.
+    """Fixes three things in the LCD code, all reversible and all documented.
 
-    The Windows release was fixed by binary-patching the compiled engine; the
-    sources in CasioEmuNeo-master still contain the original constants, which
-    render the CN CW home menu as pale noise on a dark background. Doing the
-    same two edits here keeps the phone's picture identical to the desktop one.
+    1. `ink_alpha_off` = (contrast - 8) * 7  ->  * 1
+       The CW ROM drives the contrast register much higher than the CN X ROM,
+       so every "off" dot picked up ~60% of the ink colour and the whole LCD
+       went dark. This is the same constant the Windows release patches.
 
-      1. `ink_alpha_off` = (contrast - 8) * 7  ->  * 1
-         The CW ROM pushes the contrast register much higher than the CN X ROM,
-         so every "off" dot picked up ~60% ink and the whole LCD went dark.
-      2. the CLASSWIZ_II dot matrix blends two plane buffers at 0.3 / 0.7, but
-         the CW ROM only ever writes plane 0, so glyphs came out at 30% ink.
-         Weights 1.0 / 0.0 give it the same binary on/off as the CN X.
+    2. The CLASSWIZ_II dot matrix blends two plane buffers at 0.3 / 0.7, but
+       which plane the ROM writes is not fixed - the CW ROM we ship writes
+       plane 1 only, so its glyphs landed at 0% ink and the display looked
+       empty. Compositing "lit if either plane" instead of a weighted sum
+       gives the same binary on/off the CN X has, and cannot overflow the
+       8-bit alpha the way a 1.0 + 1.0 sum would.
+
+    3. The two screen buffers are allocated with `new uint8_t[...]` and never
+       cleared. With screen mode 5 (`clear_dots == false`) whatever the ROM
+       has not written yet stays on screen, so the first frames showed heap
+       garbage - the "pale noise" the CN CW skin was blamed for. Zeroing them
+       at allocation makes the picture deterministic.
     """
     path = os.path.join(DST, "Peripheral", "Screen.cpp")
     with open(path, "r", encoding="utf-8") as fp:
@@ -223,17 +229,74 @@ def patch_screen_display():
         sys.exit("ink_alpha_off expression not found - upstream changed?")
     text = text.replace(old_off, new_off, 1)
 
-    old_p0 = "ink_alpha += (ink_alpha_on - ink_alpha_off) * 0.3;"
-    new_p0 = "ink_alpha += (ink_alpha_on - ink_alpha_off) * 1.0;"
-    old_p1 = "ink_alpha += (ink_alpha_on - ink_alpha_off) * 0.7;"
-    new_p1 = "ink_alpha += (ink_alpha_on - ink_alpha_off) * 0.0;"
-    if old_p0 not in text or old_p1 not in text:
-        sys.exit("CN CW plane weights not found - upstream changed?")
-    text = text.replace(old_p0, new_p0, 1).replace(old_p1, new_p1, 1)
+    plane = re.compile(
+        r"ink_alpha = ink_alpha_off;\n"
+        r"(\s*)if \(!clear_dots && screen_buffer\[iy \* ROW_SIZE \+ OFFSET \+ ix\] & mask\)\n"
+        r"\s*ink_alpha \+= \(ink_alpha_on - ink_alpha_off\) \* 0\.3;\n"
+        r"\s*if \(!clear_dots && screen_buffer1\[iy \* ROW_SIZE \+ OFFSET \+ ix\] & mask\)\n"
+        r"\s*ink_alpha \+= \(ink_alpha_on - ink_alpha_off\) \* 0\.7;")
+
+    def repl(m):
+        pad = m.group(1)
+        return ("bool lit = false;\n"
+                "%sif (!clear_dots && screen_buffer[iy * ROW_SIZE + OFFSET + ix] & mask)\n"
+                "%s\tlit = true;\n"
+                "%sif (!clear_dots && screen_buffer1[iy * ROW_SIZE + OFFSET + ix] & mask)\n"
+                "%s\tlit = true;\n"
+                "%sink_alpha = lit ? ink_alpha_on : ink_alpha_off;" % (pad, pad, pad, pad, pad))
+
+    text, n = plane.subn(repl, text)
+    if n != 1:
+        sys.exit("CN CW plane blend not found (%d matches) - upstream changed?" % n)
+
+    for member in ("screen_buffer", "screen_buffer1"):
+        alloc = member + " = new uint8_t[(N_ROW + 1) * ROW_SIZE];"
+        if alloc in text:
+            pad = "\t\t" if member == "screen_buffer" else "\t\t\t"
+            text = text.replace(
+                alloc,
+                alloc + "\n" + pad + "memset(" + member +
+                ", 0, (N_ROW + 1) * ROW_SIZE);", 1)
+
+    if "#include <cstring>" not in text:
+        text = text.replace("#include <vector>", "#include <vector>\n#include <cstring>", 1)
 
     with open(path, "w", encoding="utf-8") as fp:
         fp.write(text)
-    print("LCD contrast fixes applied (ink_alpha_off *1, CW planes 1.0/0.0)")
+    print("LCD: contrast *1, plane blend -> either-plane, buffers zeroed")
+
+
+def patch_keyboard():
+    """Two fixes without which the CN CW key matrix never reports a key.
+
+    1. `input_filter` and `keyboard_in` are never initialised - Reset() leaves
+       them as heap contents. On the desktop build the garbage happened to let
+       keys through; on a phone it does not, so the whole keyboard was dead.
+    2. `has_input` (the flag that raises the keyboard interrupt) was masked by
+       `input_filter`, a register the ROM writes while scanning. The filter is
+       meant to hide keys from the scan result, not to decide whether a press
+       wakes the CPU, so it must not gate the interrupt.
+    """
+    path = os.path.join(DST, "Peripheral", "Keyboard.cpp")
+    with open(path, "r", encoding="utf-8") as fp:
+        text = fp.read()
+
+    old_reset = "keyboard_out = 0;\n\t\tkeyboard_out_mask = 0;"
+    new_reset = ("keyboard_out = 0;\n\t\tkeyboard_out_mask = 0;\n"
+                 "\t\tinput_filter = 0xFF;\n\t\tkeyboard_in = 0xFF;")
+    if old_reset not in text:
+        sys.exit("Keyboard::Reset body not found - upstream changed?")
+    text = text.replace(old_reset, new_reset, 1)
+
+    old_ghost = ("if (button.type == Button::BT_BUTTON && button.pressed && button.ki_bit & input_filter)")
+    new_ghost = ("if (button.type == Button::BT_BUTTON && button.pressed)")
+    if old_ghost not in text:
+        sys.exit("has_input filter not found - upstream changed?")
+    text = text.replace(old_ghost, new_ghost, 1)
+
+    with open(path, "w", encoding="utf-8") as fp:
+        fp.write(text)
+    print("Keyboard: filter/in registers initialised, interrupt no longer gated")
 
 
 if __name__ == "__main__":
@@ -243,4 +306,5 @@ if __name__ == "__main__":
     patch()
     patch_screen()
     patch_screen_display()
+    patch_keyboard()
     print("core ready in", DST)

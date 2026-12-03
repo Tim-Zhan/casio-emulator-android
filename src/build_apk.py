@@ -69,6 +69,12 @@ def prepare_assets():
             shutil.copy2(src, os.path.join(dst, f))
         print("assets/models/%s: %s" % (name, ", ".join(sorted(os.listdir(dst)))))
 
+    # the skins ship at interface.png resolution, which a phone would have to
+    # magnify ~3.7x; bake a higher-resolution copy and scale the sprite table
+    # to match so the GPU samples it close to 1:1
+    import gen_hires
+    gen_hires.bake_all(4)
+
 
 def sources():
     core = [os.path.join(CORE, f) for f in ("Emulator.cpp", "Logger.cpp", "utils.cpp")]
@@ -158,7 +164,7 @@ def main():
          "-A", os.path.join(HERE, "assets"),
          "--min-sdk-version", API,
          "--target-sdk-version", "34",
-         "--version-code", "1", "--version-name", "1.0.0",
+         "--version-code", "2", "--version-name", "1.0.1",
          compiled])
 
     # shared objects must be stored, not deflated, so zipalign can page-align
@@ -174,7 +180,7 @@ def main():
 
     print("== sign ==")
     make_keystore()
-    signed = os.path.join(OUT, "CasioCalc-1.0.0.apk")
+    signed = os.path.join(OUT, "CasioCalc-1.0.1.apk")
     apksigner = os.path.join(BUILD_TOOLS, "apksigner.bat")
     env = dict(os.environ, JAVA_HOME=JDK, PATH=os.path.join(JDK, "bin") + os.pathsep + os.environ["PATH"])
     run([apksigner, "sign",

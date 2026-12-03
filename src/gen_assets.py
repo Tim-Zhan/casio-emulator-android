@@ -69,6 +69,7 @@ def main():
     caption("fx-991CN X", 44 * SCALE, os.path.join(UI, "tab_cnx.png"))
     caption("fx-991CN CW", 44 * SCALE, os.path.join(UI, "tab_cncw.png"))
     caption("长按按键锁定", 30 * SCALE, os.path.join(UI, "hint.png"), (150, 158, 172))
+    caption("正在加载计算器…", 34 * SCALE, os.path.join(UI, "loading.png"), (146, 154, 168))
 
     for folder, px in (("mipmap-mdpi", 48), ("mipmap-hdpi", 72), ("mipmap-xhdpi", 96),
                        ("mipmap-xxhdpi", 144), ("mipmap-xxxhdpi", 192)):
