@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.zcl.casiocalc"
+    android:versionCode="1"
+    android:versionName="1.0.0">
+
+    <!-- 21 keeps the older classroom panels (Android 5.1) working; nothing in
+         the app needs anything newer than EGL 1.4 + GLES 2.0. -->
+    <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
+
+    <uses-feature android:glEsVersion="0x00020000" android:required="true" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="true" />
+
+    <application
+        android:label="卡西欧计算器"
+        android:icon="@mipmap/ic_launcher"
+        android:hasCode="false"
+        android:hardwareAccelerated="true"
+        android:allowBackup="true"
+        android:extractNativeLibs="true">
+
+        <activity
+            android:name="android.app.NativeActivity"
+            android:label="卡西欧计算器"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|uiMode|density|smallestScreenSize|navigation"
+            android:exported="true"
+            android:theme="@style/AppTheme">
+
+            <meta-data android:name="android.app.lib_name" android:value="casiocalc" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

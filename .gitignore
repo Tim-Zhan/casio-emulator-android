@@ -1,0 +1,24 @@
+# 构建产物
+build/
+obj/
+*.o
+*.so
+
+# 工具链与大文件
+adtools/
+assets/models/*/rom.bin
+
+# 签名密钥（不要提交）
+release.jks
+*.keystore
+*.jks
+
+# 本地配置
+*.ini
+local.properties
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
