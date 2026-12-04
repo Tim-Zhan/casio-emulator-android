@@ -129,7 +129,7 @@ src/
 
 ## 相关项目
 
-- **[fx991cnx-cncw-desktop](https://github.com/Tim-Zhan/fx991cnx-cncw-desktop)** —— Windows 版，fx-991CN X 与 fx-991CN CW 左右并排同时使用
+- **[fx991cnx-cw-desktop](https://github.com/Tim-Zhan/fx991cnx-cw-desktop)** —— Windows 版，fx-991CN X 与 fx-991CN CW 左右并排同时使用
 
 ## 许可
 
