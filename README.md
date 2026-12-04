@@ -1,6 +1,6 @@
-# 卡西欧计算器手机版（安卓）· 支持 fx-991CN X 与 fx-991CN CW
+# 卡西欧计算器手机版 · fx-991CN X 与 fx-991CN CW
 
-安卓手机上的卡西欧科学计算器，装好即用，不用开浏览器。支持两台机型，都运行卡西欧原版 ROM。主要是给**上海的高中生**准备的：作业天天要用计算器，忘带的时候能顶一下。
+手机上的卡西欧科学计算器，装好即用，不用开浏览器。支持两台机型，都运行卡西欧原版 ROM。主要是给**上海的高中生**准备的：作业天天要用计算器，忘带的时候能顶一下。
 
 | 机型 | 特征 |
 |---|---|
@@ -83,6 +83,9 @@ SHA-256   723751ee66880e3cff631eb6b3880214fae13995169b0cbf8c6e96c7c4e6694e
 **需要联网吗？**
 不需要。全部离线运行，不申请任何权限。
 
+**iPhone 能用吗？**
+没有做 iOS 版。这个安装包是安卓（Android）的 APK，苹果手机装不了。
+
 **和网上那些网页版计算器有什么区别？**
 网页版一般是按外观仿画的界面，按 1+2 出来一个 3，看着像，但菜单层级、光标移动、循环小数、单位换算这些细节对不上。这里跑的是卡西欧原厂固件本身，这些行为是固件自己算出来的。
 
@@ -90,7 +93,7 @@ SHA-256   723751ee66880e3cff631eb6b3880214fae13995169b0cbf8c6e96c7c4e6694e
 
 **显示后端**：`NativeActivity` + EGL 1.4 + GLES 2.0，每帧用 `glTexSubImage2D` 上传模拟器输出的帧缓冲，由 GPU 等比缩放到屏幕。
 
-**SDL 兼容层**：模拟核心原本依赖 SDL2 做窗口与贴图。安卓上没有 SDL，因此按核心实际引用到的符号子集手写了一层兼容实现（`src/jni/shim/`），包含 `SDL_CreateWindow`、`SDL_CreateRenderer`、`SDL_RenderCopy`（含颜色调制与 alpha 混合）、`SDL_SetRenderTarget`、`SDL_CreateTextureFromSurface`、`SDL_PushEvent`、`SDL_GetKeyFromName` 等。混合公式与 SDL 保持一致：
+**SDL 兼容层**：模拟核心原本依赖 SDL2 做窗口与贴图。Android 上没有 SDL，因此按核心实际引用到的符号子集手写了一层兼容实现（`src/jni/shim/`），包含 `SDL_CreateWindow`、`SDL_CreateRenderer`、`SDL_RenderCopy`（含颜色调制与 alpha 混合）、`SDL_SetRenderTarget`、`SDL_CreateTextureFromSurface`、`SDL_PushEvent`、`SDL_GetKeyFromName` 等。混合公式与 SDL 保持一致：
 
 ```
 a   = (src >> 24) * texAlpha / 255
